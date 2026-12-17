@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  APPLICANT
+  RECEPTION_OFFICER
+  APPOINTMENT_OFFICER
+  REGISTRATION_OFFICER
+  APPROVAL_OFFICER
+  OFFICE_ADMINISTRATOR
+}
+
+enum ApplicantStatus {
+  ACTIVE
+  INACTIVE
+  APPROVED
+}
+
+enum CategoryCode {
+  NEW_CARD_REGISTRATION
+  RECORD_UPDATE
+  CARD_REPLACEMENT
+}
+
+enum DateType {
+  ASSIGNED
+  ESTIMATED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  PRESENT
+  NO_SHOW
+  CANCELLED
+  RESCHEDULED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  NO_SHOW
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model User {
+  id           String     @id @default(uuid())
+  staffId      String?    @unique @map("staff_id")
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  fullName     String     @map("full_name")
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  roles                 UserRole[]
+  applicantProfile      Applicant?
+  createdAppointments   Appointment[]              @relation("AppointmentCreatedBy")
+  statusChanges         AppointmentStatusHistory[]
+  markedAttendances     Attendance[]
+  auditLogs             AuditLog[]
+
+  @@index([isActive])
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid())
+  name        RoleName   @unique
+  description String?
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId     String   @map("user_id")
+  roleId     String   @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Applicant {
+  id            String          @id @default(uuid())
+  userId        String?         @unique @map("user_id")
+  applicantCode String          @unique @map("applicant_code")
+  fullName      String          @map("full_name")
+  phone         String
+  email         String?
+  status        ApplicantStatus @default(ACTIVE)
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  appointments  Appointment[]
+  notifications Notification[]
+
+  @@index([phone])
+  @@index([fullName])
+  @@map("applicants")
+}
+
+model Office {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  location        String
+  phone           String?
+  email           String?
+  openTime        String   @default("08:00") @map("open_time")
+  closeTime       String   @default("16:00") @map("close_time")
+  slotDurationMin Int      @default(60) @map("slot_duration_min")
+  workingDays     String[] @default(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) @map("working_days")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  capacities   AppointmentCapacity[]
+  appointments Appointment[]
+
+  @@map("offices")
+}
+
+model AppointmentCategory {
+  id                    String       @id @default(uuid())
+  code                  CategoryCode @unique
+  name                  String       @unique
+  dateType              DateType     @map("date_type")
+  defaultProcessingDays Int          @default(1) @map("default_processing_days")
+  description           String?
+  isActive              Boolean      @default(true) @map("is_active")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  capacities   AppointmentCapacity[]
+  appointments Appointment[]
+
+  @@map("appointment_categories")
+}
+
+model AppointmentCapacity {
+  id          String   @id @default(uuid())
+  officeId    String   @map("office_id")
+  categoryId  String   @map("category_id")
+  date        DateTime @db.Date
+  timeSlot    String   @map("time_slot")
+  maxCapacity Int      @map("max_capacity")
+  bookedCount Int      @default(0) @map("booked_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  office       Office              @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  category     AppointmentCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@unique([officeId, categoryId, date, timeSlot])
+  @@index([officeId, date])
+  @@map("appointment_capacities")
+}
+
+model Appointment {
+  id               String            @id @default(uuid())
+  bookingReference String            @unique @map("booking_reference")
+  applicantId      String            @map("applicant_id")
+  officeId         String            @map("office_id")
+  categoryId       String            @map("category_id")
+  capacityId       String            @map("capacity_id")
+  createdByUserId  String?           @map("created_by_user_id")
+  dateType         DateType          @map("date_type")
+  appointmentDate  DateTime          @map("appointment_date") @db.Date
+  timeSlot         String            @map("time_slot")
+  status           AppointmentStatus @default(SCHEDULED)
+  idempotencyKey   String?           @unique @map("idempotency_key")
+  notes            String?
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  applicant     Applicant                  @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  office        Office                     @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  category      AppointmentCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  capacity      AppointmentCapacity        @relation(fields: [capacityId], references: [id], onDelete: Restrict)
+  createdBy     User?                      @relation("AppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  statusHistory AppointmentStatusHistory[]
+  attendance    Attendance?
+  notifications Notification[]
+
+  @@index([officeId, appointmentDate, status])
+  @@index([applicantId, status])
+  @@index([categoryId, appointmentDate])
+  @@map("appointments")
+}
+
+model AppointmentStatusHistory {
+  id              String             @id @default(uuid())
+  appointmentId   String             @map("appointment_id")
+  previousStatus  AppointmentStatus? @map("previous_status")
+  newStatus       AppointmentStatus  @map("new_status")
+  changedByUserId String?            @map("changed_by_user_id")
+  reason          String?
+  changedAt       DateTime           @default(now()) @map("changed_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId, changedAt])
+  @@map("appointment_status_history")
+}
+
+model Attendance {
+  id             String           @id @default(uuid())
+  appointmentId  String           @unique @map("appointment_id")
+  markedByUserId String           @map("marked_by_user_id")
+  status         AttendanceStatus
+  checkedInAt    DateTime         @default(now()) @map("checked_in_at")
+  notes          String?
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  markedBy    User        @relation(fields: [markedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([checkedInAt])
+  @@index([markedByUserId])
+  @@map("attendances")
+}
+
+model Notification {
+  id            String              @id @default(uuid())
+  appointmentId String?             @map("appointment_id")
+  applicantId   String              @map("applicant_id")
+  channel       NotificationChannel
+  type          String
+  message       String
+  status        NotificationStatus  @default(PENDING)
+  attempts      Int                 @default(0)
+  lastError     String?             @map("last_error")
+  sentAt        DateTime?           @map("sent_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  applicant   Applicant    @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  category    String
+  metadata    Json?
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([category, createdAt])
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+  @@map("audit_logs")
+}

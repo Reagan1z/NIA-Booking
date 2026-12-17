@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: nia-aams-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run prisma:deploy && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DB_POOL_MAX
+        value: 10
+      - key: DB_POOL_MIN
+        value: 0
+      - key: DB_POOL_IDLE_MS
+        value: 30000
+      - key: DB_POOL_CONN_TIMEOUT_MS
+        value: 10000
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: RESCHEDULE_CUTOFF_HOURS
+        value: 24
+      - key: CANCEL_CUTOFF_HOURS
+        value: 24
+      - key: ALLOW_MULTI_CATEGORY_BOOKINGS
+        value: "true"
+      - key: LOG_LEVEL
+        value: info

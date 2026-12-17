@@ -1,0 +1,10 @@
+{
+  "description": "An internal NIA platform for Ghana staff to manage applicant records, process and approve Ghana Card applications, and schedule and track appointments.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
