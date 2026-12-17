@@ -84,10 +84,11 @@ async function seed() {
     categoryRecords.push(record);
   }
 
-  // 4. Seed AppointmentCapacity slots for next 30 days
+  // 4. Seed AppointmentCapacity slots for next 30 days (single batch insert for fast remote/cloud seeding)
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
+  const capacityRows = [];
   for (let dayOffset = 0; dayOffset < 30; dayOffset++) {
     const slotDate = new Date(today);
     slotDate.setUTCDate(today.getUTCDate() + dayOffset);
@@ -98,28 +99,22 @@ async function seed() {
 
     for (const category of categoryRecords) {
       for (const timeSlot of TIME_SLOTS) {
-        await prisma.appointmentCapacity.upsert({
-          where: {
-            officeId_categoryId_date_timeSlot: {
-              officeId: office.id,
-              categoryId: category.id,
-              date: slotDate,
-              timeSlot,
-            },
-          },
-          update: {},
-          create: {
-            officeId: office.id,
-            categoryId: category.id,
-            date: slotDate,
-            timeSlot,
-            maxCapacity: 12,
-            bookedCount: 0,
-          },
+        capacityRows.push({
+          officeId: office.id,
+          categoryId: category.id,
+          date: slotDate,
+          timeSlot,
+          maxCapacity: 12,
+          bookedCount: 0,
         });
       }
     }
   }
+
+  await prisma.appointmentCapacity.createMany({
+    data: capacityRows,
+    skipDuplicates: true,
+  });
 
   // 5. Upsert default Office Administrator user
   const adminPasswordHash = await bcrypt.hash("AdminPass123!", 12);
