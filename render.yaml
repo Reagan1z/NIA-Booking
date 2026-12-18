@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate
+    buildCommand: npm ci && npm run prisma:generate
     startCommand: npm run prisma:deploy && npm start
     healthCheckPath: /health
     envVars:
